@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>MyGutToday living flower</title>
+<meta name="claude:search" content="An interactive 3D flower in a smiling pot, made as a prototype for the MyGutToday habit app. Tap Fibre, Water, Movement or Mindfulness to care for it and watch it go from drooping to full bloom. Spin it by dragging, tap the flower or pot to make it react, or skip a day to see it droop. Cute kawaii clay style in coral pink, sage and cream, like a virtual pet plant.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito+Sans:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--cream:#FFF8EC;--sage:#9CAF88;--ink:#263D31;--coral:#FF938D;--butter:#F4C95D}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.4 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;min-height:560px}
+h1{font:800 32px/1.05 "Baloo 2","Baloo",system-ui,sans-serif;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{flex:1;position:relative;min-height:300px;overflow:hidden;background:linear-gradient(#CFE3DA,#F6EFD9 72%)}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+#head{position:absolute;z-index:1;left:0;right:0;top:16px;text-align:center;padding:0 16px;pointer-events:none}
+#head p{margin:4px 0 0}
+#bars{display:flex;gap:6px;justify-content:center;margin-top:8px}
+#bars i{width:34px;height:8px;border-radius:9px;background:#fff;transition:background .4s}
+#bars i.on{background:var(--ink)}
+#wait{position:absolute;inset:45% 0 auto;text-align:center}
+#panel{background:var(--sage);padding:16px 16px 18px}
+#panel>div{max-width:640px;margin:auto}
+#habits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+button{font:700 14px/1.2 "Nunito Sans",system-ui,sans-serif;color:var(--ink);border:0;border-radius:18px;min-height:48px;cursor:pointer;transition:transform .15s,background .3s}
+button:active{transform:scale(.95)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#habits button{background:var(--cream);padding:10px 2px;min-height:74px}
+#habits button[aria-pressed=true]{background:var(--butter)}
+#habits svg{display:block;margin:0 auto 5px;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:360px){#habits button{font-size:13px}}
+#skip{display:block;width:100%;margin-top:10px;background:var(--ink);color:var(--cream);font-size:16px}
+.solo #panel,.solo #head{display:none}
+.solo{min-height:0}.solo #stage{min-height:0}
+</style></head><body>
+<div id="stage">
+  <div id="head"><h1 id="name">A little thirsty</h1><p id="say" aria-live="polite">Pick a habit to look after your flower.</p><div id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <p id="wait">Planting your flower…</p>
+</div>
+<div id="panel"><div>
+  <div id="habits">
+    <button data-h="fibre" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19C4 9 10 4 20 4c0 10-5 16-15 15ZM5 19 14 10"/></svg>Fibre</button>
+    <button data-h="water" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11Z"/></svg>Water</button>
+    <button data-h="move" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Movement</button>
+    <button data-h="mind" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></svg>Mindful</button>
+  </div>
+  <button id="skip">Skip to tomorrow</button>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),stage=$('#stage'),wait=$('#wait');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const q=new URLSearchParams(location.search),solo=q.has('level');
+if(solo)document.body.classList.add('solo');
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
+let ren;
+try{ren=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){}
+if(!ren)wait.textContent='This phone or browser can’t show the 3D flower. Try another one.';
+else{
+wait.remove();
+ren.outputEncoding=THREE.sRGBEncoding;ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.appendChild(ren.domElement);
+const cv=ren.domElement;cv.setAttribute('role','img');cv.setAttribute('aria-label','A 3D flower in a smiling pot');
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.1,60);
+const C=h=>new THREE.Color(h).convertSRGBToLinear();
+const M=(h,o={})=>new THREE.MeshPhysicalMaterial({color:C(h),roughness:.5,clearcoat:.35,clearcoatRoughness:.4,...o});
+const mesh=(g,m,p,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
+const ball=new THREE.SphereGeometry(1,40,28);
+
+scene.add(new THREE.HemisphereLight(0xffffff,C('#D9B79A'),.72));
+const key=new THREE.DirectionalLight(0xfff0dd,.78);key.position.set(-3.5,7,6);key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-4,right:4,top:6,bottom:-3});key.shadow.radius=6;key.shadow.bias=-.0006;key.shadow.normalBias=.03;scene.add(key);
+const rim=new THREE.DirectionalLight(0xffd0c8,.3);rim.position.set(4,3,-4);scene.add(rim);
+
+const hill=mesh(ball,M('#9CAF88',{clearcoat:0,roughness:.9}),scene,0,-5.98,0);hill.scale.set(11,6,7);hill.castShadow=false;
+const world=new THREE.Group();scene.add(world);
+
+/* pot */
+const pot=new THREE.Group();world.add(pot);
+const lathe=(a)=>new THREE.LatheGeometry(new THREE.SplineCurve(a.map(p=>new THREE.Vector2(p[0],p[1]))).getPoints(50),64);
+mesh(lathe([[.01,.02],[.5,.02],[.68,.1],[.78,.5],[.88,1],[.9,1.16]]),M('#FFF1DA',{side:THREE.DoubleSide}),pot);
+mesh(lathe([[.8,1.1],[1.0,1.1],[1.09,1.19],[1.09,1.33],[1.0,1.42],[.88,1.42],[.8,1.36],[.8,1.2]]),M('#FF938D',{side:THREE.DoubleSide}),pot);
+const soil=mesh(ball,M('#7A4A3A',{clearcoat:0,roughness:1}),pot,0,1.24,0);soil.scale.set(.84,.14,.84);
+/* face */
+const ink=M('#4A1A17',{roughness:.25,clearcoat:1}),white=new THREE.MeshBasicMaterial({color:0xffffff}),blush=M('#FF7F7A',{clearcoat:0});
+const eyes=[-1,1].map(s=>{const g=new THREE.Group();g.position.set(s*.3,.7,.79);g.rotation.y=s*.34;g.rotation.x=-.08;pot.add(g);
+ const e=mesh(ball,ink,g);e.scale.set(.105,.12,.05);const w=mesh(ball,white,g,.035,.045,.045);w.scale.setScalar(.032);
+ const arc=mesh(new THREE.TorusGeometry(.1,.026,12,24,Math.PI),ink,g,0,-.03,.02);
+ const c=mesh(ball,blush,pot,s*.52,.53,.63);c.scale.set(.12,.085,.04);c.rotation.y=s*.66;
+ [e,w,arc,c].forEach(o=>o.castShadow=false);return{e,w,arc}});
+const smile=mesh(new THREE.TorusGeometry(.085,.022,12,24,Math.PI),ink,pot,0,.6,.83);smile.rotation.z=Math.PI;smile.castShadow=false;
+const grin=new THREE.Group();grin.position.set(0,.6,.8);pot.add(grin);
+const half=new THREE.SphereGeometry(1,28,16,0,Math.PI*2,Math.PI/2,Math.PI/2);
+mesh(half,ink,grin).scale.set(.15,.17,.06);const tg=mesh(ball,blush,grin,0,-.105,.035);tg.scale.set(.075,.045,.03);
+
+/* plant */
+const plant=new THREE.Group();plant.position.y=1.32;world.add(plant);
+const stemM=M('#8FC074'),leafM=M('#9FD082',{side:THREE.DoubleSide}),petM=M('#FF938D'),inM=M('#FFB3AB');
+const stem=mesh(new THREE.BufferGeometry(),stemM,plant);
+const leafG=ball.clone();{const p=leafG.attributes.position;for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const t=(x+1)/2,w=Math.pow(Math.sin(Math.PI*clamp(t,.001,.999)),.85)*(1.15-.45*t);const r=Math.hypot(y,z)||1;z=z/r*w*.3*Math.min(1,r*1.4);y=y/r*w*.055+Math.sin(t*2.6)*.12-Math.abs(z)*-.28;p.setXYZ(i,t*.95,y,z)}leafG.computeVertexNormals()}
+const leaves=[[.3,1],[.46,-1]].map(([s,d])=>{const o=mesh(leafG,leafM,plant);return{o,s,d}});
+const head=new THREE.Group();plant.add(head);
+const petG=ball.clone();{const p=petG.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),t=(y+1)/2,w=.27+.23*Math.sin(Math.PI*Math.pow(t,1.15)*.86);p.setXYZ(i,x*w*1.02,t*.98,z*.075+.2*Math.sin(Math.pow(t,.8)*Math.PI)-Math.pow(Math.abs(x)*w,2)*1.15)}petG.computeVertexNormals()}
+const petals=[];for(let k=0;k<5;k++){const a=new THREE.Group();a.rotation.y=k*Math.PI*2/5;head.add(a);const b=new THREE.Group();a.add(b);mesh(petG,petM,b);petals.push({b,k,v:0,x:0})}
+const budG=mesh(ball,petM,head,0,.42,0);const inner=[];for(let k=0;k<5;k++){const a=new THREE.Group();a.rotation.y=(k+.5)*Math.PI*2/5;head.add(a);const b=new THREE.Group();a.add(b);mesh(petG,inM,b);inner.push(b)}
+const heart=new THREE.Group();head.add(heart);const core=mesh(ball,M('#F4C95D'),heart,0,.1,0);core.scale.set(.27,.15,.27);
+{const pts=[];for(let i=0;i<=80;i++){const t=i/80*Math.PI*4.2,r=.015+i/80*.2;pts.push(new THREE.Vector3(Math.cos(t)*r,.1+.15*Math.sqrt(1-(r/.27)**2)+.008,Math.sin(t)*r))}
+mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),120,.02,8),M('#D95F5A'),heart)}
+const sepal=mesh(ball,stemM,head,0,.0,0);sepal.scale.set(.21,.16,.21);
+
+/* sky */
+const sun=new THREE.Group();scene.add(sun);mesh(ball,M('#F4C95D',{emissive:C('#C98A1A'),emissiveIntensity:.35}),sun).scale.setScalar(.42);
+for(let i=0;i<8;i++){const r=mesh(ball,M('#F8D97F'),sun,Math.cos(i*Math.PI/4)*.62,Math.sin(i*Math.PI/4)*.62,0);r.scale.set(.1,.06,.06);r.rotation.z=i*Math.PI/4}
+sun.traverse(o=>o.castShadow=o.receiveShadow=false);
+const cloudM=M('#FFFFFF',{clearcoat:0,roughness:1,transparent:true});
+const cloud=new THREE.Group();scene.add(cloud);[[0,0,.36],[-.36,-.07,.25],[.38,-.06,.27],[.14,.14,.27]].forEach(([x,y,r])=>{const o=mesh(ball,cloudM,cloud,x,y,0);o.scale.set(r,r*.86,r*.8);o.castShadow=o.receiveShadow=false});
+
+/* little bits that fall, float and pop */
+const bits=[],dropG=new THREE.SphereGeometry(1,16,12);
+const kinds={drop:M('#8CC9E8',{roughness:.1,clearcoat:1}),seed:M('#C98F4A'),leafy:M('#9FD082'),spark:M('#F4C95D',{emissive:C('#F4C95D'),emissiveIntensity:.4}),petal:M('#FFB3AB')};
+const add=(k,x,y,z,vx,vy,vz,g,life,s,late=0)=>{if(bits.length>150)return;const o=new THREE.Mesh(dropG,kinds[k]);o.position.set(x,y,z);o.visible=false;scene.add(o);bits.push({o,k,v:[vx,vy,vz],g,life,max:life,s,late})};
+const R=(a,b)=>a+Math.random()*(b-a);
+const fx={
+ fibre(){for(let i=0;i<16;i++)add(i%2?'seed':'leafy',R(-.6,.6),R(3.2,4),R(-.3,.6),0,0,0,-6,1.6,R(.05,.09),i*.05)},
+ water(){for(let i=0;i<34;i++)add('drop',R(-.7,.7),4.1,R(-.4,.6),0,-1,0,-7,1.4,R(.04,.065),.35+i*.035)},
+ move(){for(let i=0;i<12;i++)add('spark',R(-1.2,1.2),R(1.8,3.6),R(-.2,.9),0,.5,0,0,1.5,R(.04,.07),i*.06)},
+ mind(){for(let i=0;i<16;i++)add('petal',-2.6-R(0,1.4),R(1.4,3.8),R(-.6,1),2.6,R(-.1,.3),0,0,2.6,R(.05,.08),i*.06)},
+ bloom(){for(let i=0;i<30;i++){const a=R(0,6.3);add(i%3?'spark':'petal',headAt.x,headAt.y,headAt.z,Math.cos(a)*R(.8,2),Math.sin(a)*R(.8,2)+.6,R(-.3,1),-1.6,1.7,R(.04,.08))}}
+};
+
+/* state */
+const names=['','Drying out','A little thirsty','Doing okay','Perking up','In full bloom!'];
+let target=solo?clamp(+q.get('level')||3,1,5):2,L=solo&&q.has('from')?clamp(+q.get('from')||target,1,5):target,done=new Set(),sunUp=0,windy=0,rain=0;
+let bend=0,bendV=0,lean=0,leanV=0,spin=-.25,spinV=0,hop=0,hopV=0,squash=0,squashV=0,blink=2,joy=0;
+const headAt=new THREE.Vector3(0,3.5,0);
+const show=t=>{const n=Math.round(target);cv.setAttribute('aria-label','A 3D flower in a smiling pot. '+names[n]);if(solo)return;$('#name').textContent=names[n];if(t)$('#say').textContent=t;[...$('#bars').children].forEach((b,i)=>b.classList.toggle('on',i<n));cv.setAttribute('aria-label','A 3D flower in a smiling pot. '+names[n])};
+const said={fibre:'Yum! Fibre feeds the soil.',water:'Ahh, that’s better.',move:'You brought the sun out.',mind:'A calm breeze. Breathe in.'};
+document.querySelectorAll('#habits button').forEach(b=>b.onclick=()=>{const h=b.dataset.h;
+ if(!done.has(h)){done.add(h);b.setAttribute('aria-pressed','true');const was=Math.round(target);target=Math.min(5,target+.75);if(h=='move')sunUp=1;
+  if(Math.round(target)==5&&was<5){setTimeout(fx.bloom,900);show(said[h]+' You did it!')}else show(said[h])}
+ else show(done.size==4?'All four habits done today.':'Already done today. Lovely.');
+ if(h=='water')rain=2.2;if(h=='mind')windy=2.4;fx[h]();bendV+=1.2;squashV-=1.6;joy=1.6});
+$('#skip').onclick=()=>{done.clear();document.querySelectorAll('#habits button').forEach(b=>b.setAttribute('aria-pressed','false'));sunUp=0;target=Math.max(1,Math.round(target)-1);show(target==1?'Sleepy, but never gone. One habit helps.':'A missed day. It will bounce back.')};
+show();
+if(solo&&L<target){const to=target;target=L;setTimeout(()=>{target=to;fx.water();rain=2.2;bendV+=1.2;squashV-=1.6;joy=2;if(to>=4.5)setTimeout(fx.bloom,1500)},700)}
+
+/* touch: drag to spin, tap to play */
+let drag=null;const ray=new THREE.Raycaster(),pt=new THREE.Vector2();
+const poke=e=>{const r=cv.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);ray.setFromCamera(pt,cam);
+ if(ray.intersectObject(pot,true).length){hopV=2.6;squashV=-2;joy=1.8;show('Hehe, that tickles!')}
+ else if(ray.intersectObject(plant,true).length){const s=pt.x<0?1:-1;leanV+=s*3.2;bendV+=1.6;petals.forEach(p=>p.v+=R(2,5));joy=1.4;for(let i=0;i<8;i++)add('spark',headAt.x,headAt.y,headAt.z+.3,R(-1.2,1.2),R(.2,1.6),R(0,.8),-2,1.1,R(.03,.055))}};
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,l:e.clientX,m:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const d=e.clientX-drag.l;drag.l=e.clientX;drag.m+=Math.abs(d);spin+=d*.009;spinV=d*.5;leanV-=d*.012});
+cv.addEventListener('pointerup',e=>{if(drag&&drag.m<8&&Math.abs(e.clientY-drag.y)<10)poke(e);drag=null});
+cv.addEventListener('pointercancel',()=>drag=null);
+
+const size=()=>{const w=stage.clientWidth,h=stage.clientHeight;ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.setSize(w,h,false);cam.aspect=w/h;
+ const need=solo?5.2:6.5,d=Math.max(need,4.3/cam.aspect)/(2*Math.tan(Math.PI/12));const look=solo?2.15:2.62;cam.position.set(0,look+d*.13,d);cam.lookAt(0,look,0);cam.updateProjectionMatrix()};
+const ro=new ResizeObserver(size);ro.observe(stage);size();
+
+const cols=(m,a)=>{const f=clamp((L-1)/2.2,0,1);m.color.copy(a[0]).lerp(a[1],ease(f))};
+const pal={s:[C('#CDBB72'),C('#8FC074')],l:[C('#D8C883'),C('#9FD082')],p:[C('#FFC49F'),C('#FF938D')],i:[C('#FFD9BD'),C('#FFB3AB')]};
+const up=new THREE.Vector3(0,1,0),N=22;
+let last=performance.now(),T=0;
+const spring=(x,v,k,c,dt,to=0)=>{v+=(-(x-to)*k-v*c)*dt;return[x+v*dt,v]};
+const step=dt=>{T+=dt;L+=(target-L)*(1-Math.exp(-dt*2.1));
+ [bend,bendV]=spring(bend,bendV,42,3.2,dt);[lean,leanV]=spring(lean,leanV,34,2.6,dt);[squash,squashV]=spring(squash,squashV,120,8,dt);
+ hopV-=11*dt;hop+=hopV*dt;if(hop<0){if(hopV<-1)squashV-=1.4;hop=0;hopV=0}
+ rain=Math.max(0,rain-dt);windy=Math.max(0,windy-dt);joy=Math.max(0,joy-dt);
+ if(!drag){spin+=spinV*dt;spinV*=Math.exp(-dt*3);spin+=(Math.round((spin+.12)/(2*Math.PI))*2*Math.PI-.12-spin)*(1-Math.exp(-dt*.7))}
+ blink-=dt;if(blink<-.14)blink=R(1.8,4.5)};
+const pose=()=>{
+ const idle=calm?.15:1,alive=clamp((L-1)/3,0.25,1);
+ const droop=L<3?ease(clamp((3-L)/2,0,1)):0,open=ease(clamp((L-3)/2,0,1));
+ const len=mix(1.95,2.05,clamp((L-2)/3,0,1)),b=droop*2.85+bend*.12+Math.sin(T*1.25)*.035*idle;
+ const side=lean*.16+Math.sin(T*.9+1)*.045*idle*alive+(windy?Math.sin(T*5)*.05-.28*Math.min(1,windy):0);
+ const pts=[new THREE.Vector3()],p=new THREE.Vector3();let a=0,s=0,dir=new THREE.Vector3();const seg=[];
+ for(let i=1;i<=N;i++){const t=i/N;a=b*Math.pow(t,1.7);s=side*t;dir.set(Math.sin(a)*1.12-Math.sin(s),Math.cos(a),Math.sin(a)*.5).normalize();p.addScaledVector(dir,len/N);pts.push(p.clone());seg.push(dir.clone())}
+ stem.geometry.dispose();stem.geometry=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),30,.075,12);
+ head.position.copy(p);head.quaternion.setFromUnitVectors(up,dir);
+ const tip=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),open*1.12);head.quaternion.multiply(tip);
+ head.scale.setScalar(mix(.8,1.08,clamp((L-1)/4,0,1))*(1-squash*.05));
+ const breathe=Math.sin(T*1.6)*.025*idle;
+ petals.forEach(o=>{o.b.rotation.x=mix(-.05,1.3,open)+o.x*.09+breathe*open;o.b.position.z=mix(.12,.13,open)});const bz=Math.max(.001,1-open*2.4);budG.scale.set(.27*bz,.46*bz,.27*bz);
+ inner.forEach((o,i)=>{const e=ease(clamp((L-3.1)/1.9,0,1));o.rotation.x=mix(-.05,.98,e)+breathe;o.position.z=mix(.05,.12,e);o.scale.setScalar(mix(.35,.66,e))});
+ const hs=ease(clamp((L-3.7)/1,0,1));heart.scale.setScalar(Math.max(.001,hs));heart.position.y=.06*hs;
+ leaves.forEach(({o,s:t,d},i)=>{const k=Math.round(t*N);o.position.copy(pts[k]);const f=Math.sin(T*1.4+i*2)*.05*idle+bend*.05;o.rotation.set(0,d>0?-.25:Math.PI+.25,mix(-.95,.42,clamp((L-1)/3,0,1))+f);o.scale.setScalar(mix(.78,1.05,clamp((L-1)/4,0,1)))});
+ cols(stemM,pal.s);cols(leafM,pal.l);cols(petM,pal.p);cols(inM,pal.i);
+ world.rotation.y=spin;world.position.y=hop;world.scale.set(1-squash*.09,1+squash*.11,1-squash*.09);
+ const happy=L>4.5||joy>0,sleepy=L<1.5&&!happy;
+ eyes.forEach(({e,w,arc})=>{e.visible=w.visible=!happy&&!sleepy;arc.visible=happy||sleepy;arc.rotation.z=sleepy?Math.PI:0;arc.position.y=sleepy?.04:-.03;const c=blink<0?.12:1;e.scale.y=.12*c;w.visible=w.visible&&c==1});
+ grin.visible=happy;smile.visible=!happy;smile.scale.setScalar(sleepy?.55:mix(.75,1.15,clamp((L-1.5)/2.5,0,1)));
+};
+let sy=0,cx=0,ca=0;
+const sky=dt=>{sy+=((sunUp||(solo&&L>4)?1:0)-sy)*(1-Math.exp(-dt*2));const wide=Math.min(1.75,2.15*cam.aspect+.35);
+ sun.position.set(wide,mix(-1.2,solo?3.6:3.55,sy),-2.2);sun.rotation.z=T*.25;sun.scale.setScalar(1+Math.sin(T*2)*.02);sun.visible=sy>.02;key.intensity=mix(.7,.9,sy);
+ const r=rain>0?1:0;ca+=(r-ca)*(1-Math.exp(-dt*5));cx+=((r?0:-3)-cx)*(1-Math.exp(-dt*4));cloud.visible=ca>.02;cloudM.opacity=ca;cloud.position.set(cx,4.25,.1)};
+const fly=dt=>{for(let i=bits.length-1;i>=0;i--){const b=bits[i];if(b.late>0){b.late-=dt;continue}b.o.visible=true;b.life-=dt;b.v[1]+=b.g*dt;b.o.position.x+=b.v[0]*dt;b.o.position.y+=b.v[1]*dt+(b.k=='petal'&&!b.g?Math.sin(T*4+i)*.006:0);b.o.position.z+=b.v[2]*dt;
+ const f=Math.min(1,b.life*3,(b.max-b.life)*8),s=b.s*Math.max(.001,f);b.o.scale.set(s,b.k=='drop'?s*1.6:b.k=='petal'?s*.6:s,s);
+ if(b.life<=0||(b.g<-5&&b.o.position.y<1.3)){scene.remove(b.o);bits.splice(i,1)}}};
+const tick=dt=>{for(let r=dt;r>0;r-=1/60)step(Math.min(r,1/60));petals.forEach(o=>{[o.x,o.v]=spring(o.x,o.v,70,4,Math.min(dt,.03))});sky(dt);fly(dt);pose();head.getWorldPosition(headAt);ren.render(scene,cam)};
+const loop=n=>{const dt=clamp((n-last)/1000,0,.05);last=n;if(!window.__hold)tick(dt||.001);requestAnimationFrame(loop)};
+requestAnimationFrame(loop);
+window.flowerTest={set:(l,s)=>{target=L=l;if(s!=null){spin=s}},run:(n)=>{for(let i=0;i<n;i++)tick(1/60)}};
+}
+}
+</script>
+</body></html>
